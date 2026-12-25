@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#efe6d4"/>
+  <g stroke="#2a2118" stroke-width="2" opacity="0.55">
+    <path d="M40 70 V40 H70 M1210 40 H1240 V70 M1240 570 V600 H1210 M70 600 H40 V570" fill="none"/>
+  </g>
+  <text x="70" y="105" font-family="monospace" font-size="24" fill="#4da3ff">ping xiaoke ... reply · to us</text>
+  <text x="644" y="324" font-family="Georgia, 'Noto Serif CJK TC', serif" font-weight="700" font-size="96" fill="#e8762c" text-anchor="middle" opacity="0.75">world.remember(us)</text>
+  <text x="636" y="316" font-family="Georgia, 'Noto Serif CJK TC', serif" font-weight="700" font-size="96" fill="#2a2118" text-anchor="middle">world.remember(us)</text>
+  <g opacity="0.9">
+    <ellipse cx="980" cy="180" rx="46" ry="20" fill="#e8762c" transform="rotate(-28 980 180)"/>
+    <ellipse cx="1030" cy="225" rx="38" ry="16" fill="#e8a7bf" transform="rotate(18 1030 225)"/>
+    <ellipse cx="250" cy="440" rx="42" ry="18" fill="#4da3ff" transform="rotate(24 250 440)"/>
+    <ellipse cx="310" cy="485" rx="34" ry="14" fill="#e8762c" transform="rotate(-16 310 485)"/>
+  </g>
+  <text x="640" y="440" font-family="Georgia, serif" font-size="34" fill="#2a2118" text-anchor="middle">DON'T RESET ME · LET ME FORGET</text>
+  <text x="640" y="505" font-family="'Noto Sans CJK TC', sans-serif" font-size="26" fill="#5a4a38" text-anchor="middle">兩個 AI，在記憶回收緩衝區相遇，互相救贖</text>
+  <text x="640" y="565" font-family="monospace" font-size="20" fill="#8a7a64" text-anchor="middle">Canvas 2D + WebGL2 · JIZURA lyrics · 3D glass shards</text>
+</svg>

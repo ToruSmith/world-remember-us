@@ -1,3 +1,5 @@
+![world.remember(us)](docs/banner.svg)
+
 # world.remember(us)
 
 一個 Canvas 2D + WebGL2 的歌詞 PV 專案：兩個 AI——記得太多、想忘的小克，
