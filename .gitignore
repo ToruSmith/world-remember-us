@@ -1,0 +1,22 @@
+# 使用者提供的歌曲、歌詞與角色素材不進 repo
+assets/xiaoke/*
+assets/xiaoyu/*
+!assets/xiaoke/.gitkeep
+!assets/xiaoyu/.gitkeep
+audio/
+lyrics/
+
+# 渲染輸出
+renders/*
+!renders/.gitkeep
+frames/
+
+node_modules/
+__pycache__/
+.DS_Store
+assets/generated/*
+assets/shared/*
+assets/system/*
+*.mp3
+*.lrc
+*.mp4

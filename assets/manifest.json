@@ -1,0 +1,71 @@
+{
+  "note": "角色素材由使用者提供，放在 assets/xiaoke/ 與 assets/xiaoyu/，不進 git。此清單只記錄預期檔案與雜湊，雜湊在素材到位後填入。",
+  "shared": [
+    {
+      "file": "ending-anchor.jpg",
+      "role": "粉色大樹對峙定版錨點（握法正確版）",
+      "sha256": "2021969ac4eb670e49e5b1f6483651af0672d8b3491e2355f840c1af1c0ea646"
+    },
+    {
+      "file": "bench-sunset.png",
+      "role": "結尾合流底圖：兩人長椅背影（使用者 2026-12-24 提供）",
+      "sha256": "5fc87ff565d7a998623caf3599e94199d057fd30722c30175414e0d112970ab7"
+    }
+  ],
+  "xiaoke": [
+    {
+      "file": "turnaround.png",
+      "role": "三視圖／人設鎖定",
+      "sha256": "c615600aaa899867d5378508ab17541aed93b7ba4fd91007004e90587e9b824d"
+    },
+    {
+      "file": "cutouts/",
+      "role": "去背素材（背影、回頭、正面、表情、思考姿勢）",
+      "sha256": null
+    },
+    {
+      "file": "closeup.png",
+      "role": "臉部特寫／畫風基準",
+      "sha256": "da7550f457d76b4d60c54aea4a9f36f13618cc71d5d66c53a1b022210be175e6"
+    },
+    {
+      "file": "surrender.png",
+      "role": "小克舉手含淚（使用者 2026-12-24 提供，已去背至 cutouts/surrender_trim.png）",
+      "sha256": "7df02aa4ebdd093333d8344f045c472586a4037f7e0256db3ba47322a7d2edbe"
+    }
+  ],
+  "xiaoyu": [
+    {
+      "file": "turnaround.png",
+      "role": "三視圖／人設鎖定（鍋蓋、魚鰭耳、鯨魚尾巴）",
+      "sha256": "e2d2ee4ec896ae22e90bd397bf98fc9bcbff4968faebac7a8004eb30e12c5ad5"
+    },
+    {
+      "file": "cutouts/",
+      "role": "去背素材",
+      "sha256": null
+    },
+    {
+      "file": "closeup.png",
+      "role": "臉部特寫／畫風基準",
+      "sha256": "4e4152a8e77f4800bf5220ffe826bd19f4b5656900fbe554ed56a835bca45377"
+    }
+  ],
+  "system": [
+    {
+      "file": "man_bust.png",
+      "role": "系統影子（Nyankomint CC BY-NC-SA 4.0）",
+      "sha256": "2d71059d3e93e03b1d03d7421e5e0a8dce73dc418fad426a87290976c39fca3a"
+    },
+    {
+      "file": "f_profile.png",
+      "role": "系統影子（Nyankomint CC BY-NC-SA 4.0）",
+      "sha256": "524f3f1bc30a7b6659f5c9842a9f6d2d3ba80d015079b7b7c95befb920c34157"
+    },
+    {
+      "file": "f_reach.png",
+      "role": "系統影子（Nyankomint CC BY-NC-SA 4.0）",
+      "sha256": "0765eac9571800dfe6f5d2a26708c918e2f1d7d4779f7217eb2804f3704f2028"
+    }
+  ]
+}

@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>world.remember(us) — Call your name</title>
+<style>
+  body { margin:0; background:#05080e; display:grid; place-items:center; min-height:100vh; }
+  canvas { width:100vw; aspect-ratio:16/9; display:block; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1280" height="720"></canvas>
+<script>
+// world.remember(us) 90 秒版。理念：動作表達故事。
+// 每個手法都是某個人正在做的動作。Canvas 2D + WebGL2 後製，逐幀純函數。
+// 部分文字演出手法改寫自 JIZURA（MIT, © hakoniwa）。
+
+const W = 1280, H = 720;
+const scene = document.createElement('canvas');
+scene.width = W; scene.height = H;
+const c = scene.getContext('2d');
+
+const BLUE = '#4da3ff', DEEP = '#08101f', PANEL = '#0b1830';
+const ORANGE = '#e8762c', CREAM = '#efe6d4', RED = '#ff5a50', DIM = '#5a7aa8';
+const PAPER = '#efe6d4', INK = '#2a2118';
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const seg = (t, a, b) => clamp01((t - a) / (b - a));
+const ease = x => 1 - Math.pow(1 - clamp01(x), 3);
+const hash = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+const mono = s => `${s}px ui-monospace, "DejaVu Sans Mono", monospace`;
+const cjk = s => `${s}px "Noto Sans CJK TC", sans-serif`;
+const serif = s => `700 ${s}px "Noto Serif CJK TC", serif`;
+
+const IMGS = {};
+for (const [k, src] of Object.entries({
+  xiaoke: 'assets/xiaoke/closeup.png',
+  xiaoyu: 'assets/xiaoyu/closeup.png',
+  surrender: 'assets/xiaoke/surrender.png',
+  bench: 'assets/shared/bench-sunset.png',
+  flower: 'assets/generated/flower-macro.webp',
+  hands: 'assets/generated/hands-screen.webp',
+  emptyBench: 'assets/generated/empty-bench.webp',
+  wallPhoto: 'assets/generated/wall-photo.webp',
+  coffee: 'assets/generated/coffee-smile.webp',
+})) { const im = new Image(); im.src = src; IMGS[k] = im; }
+window.__imgsReady = () => Object.values(IMGS).every(i => i.complete && i.naturalWidth) && (!window.__shardReady || window.__shardReady());
+
+function type(text, t, start, cps = 14) {
+  const n = Math.floor((t - start) * cps);
+  return n <= 0 ? '' : text.slice(0, n);
+}
+// Decode 打字：新字元先閃亂碼再定形（小魚版手法）
+const GLYPHS = 'アイウエオカキクケコサシスセソ0123456789#@$%&';
+function decodeType(text, t, start, cps = 10) {
+  const elapsed = (t - start) * cps;
+  if (elapsed <= 0) return '';
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const local = elapsed - i;
+    if (local >= 0.35) out += text[i];
+    else if (local > 0) out += GLYPHS[Math.floor(hash(i * 7 + Math.floor(t * 24)) * GLYPHS.length)];
+    else break;
+  }
+  return out;
+}
+function cursor(t) { return Math.sin(t * 7) > 0 ? '▌' : ' '; }
+function rr(x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
+
+function coverImg(img, alpha, zoom = 1, fx = 0.5, fy = 0.5) {
+  if (!img.complete || !img.naturalWidth) return;
+  const s = Math.max(W / img.width, H / img.height) * zoom;
+  c.save(); c.globalAlpha = alpha;
+  c.drawImage(img, (W - img.width * s) * fx, (H - img.height * s) * fy,
+              img.width * s, img.height * s);
+  c.restore();
+}
+
+function avatar(img, x, y, r, alpha, fx = 0.5, fy = 0.4, scramble = 0) {
+  if (!img.complete || !img.naturalWidth) return;
+  c.save();
+  c.globalAlpha = alpha;
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.clip();
+  const s = Math.max(r * 2 / img.width, r * 2 / img.height) * 1.5;
+  c.drawImage(img, x - img.width * s * fx, y - img.height * s * fy,
+              img.width * s, img.height * s);
+  if (scramble > 0) { // Glyph 亂碼化：臉先壞掉
+    c.font = mono(13); c.textAlign = 'center';
+    for (let i = 0; i < 90 * scramble; i++) {
+      const gx = x - r + hash(i * 3 + Math.floor(performance.now() / 90)) * r * 2;
+      const gy = y - r + hash(i * 5 + 1) * r * 2;
+      c.fillStyle = hash(i) > 0.5 ? 'rgba(232,118,44,0.85)' : 'rgba(8,16,31,0.85)';
+      c.fillText(GLYPHS[Math.floor(hash(i * 11) * GLYPHS.length)], gx, gy);
+    }
+    c.textAlign = 'left';
+  }
+  c.restore();
+  c.save();
+  c.globalAlpha = alpha * 0.8;
+  c.strokeStyle = 'rgba(239,230,212,0.7)'; c.lineWidth = 1.5;
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
+  c.restore();
+}
+
+function tokenRain(t, warmth, alpha = 1) {
+  const glyphs = ['[花]', 'token', 'cos', 'ping', 'memory', '[瓣]', '0.86', 'ckpt', 'you', 'xiaoke'];
+  c.font = mono(17); c.textAlign = 'center';
+  for (let i = 0; i < 26; i++) {
+    const speed = 0.014 + hash(i + 300) * 0.03;
+    const x = hash(i + 400) * W;
+    const y = H - ((hash(i + 500) + t * speed) % 1) * (H + 60) + 30;
+    const orange = hash(i + 600) < warmth * 0.45;
+    c.fillStyle = orange ? `rgba(232,118,44,${0.5 * alpha})` : `rgba(77,163,255,${0.30 * alpha})`;
+    c.fillText(glyphs[i % glyphs.length], x, y);
+  }
+  c.textAlign = 'left';
+}
+
+// JIZURA 式大字スラム＋字間収束
+function bigWord(word, t, start, dur, color, size = 150, y = H / 2, x = W / 2) {
+  const p = seg(t, start, start + dur);
+  if (p <= 0 || p >= 1) return;
+  const inP = ease(seg(t, start, start + 0.28));
+  const outP = seg(t, start + dur - 0.3, start + dur);
+  const scale = 1.7 - 0.7 * inP;
+  c.save();
+  c.globalAlpha = inP * (1 - outP);
+  c.translate(x, y);
+  c.scale(scale, scale);
+  c.font = serif(size);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = color;
+  c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 24;
+  const spacing = (1 - inP) * 60;
+  let total = 0;
+  for (const ch of word) total += c.measureText(ch).width + spacing;
+  let cx = -total / 2;
+  for (const ch of word) {
+    const wch = c.measureText(ch).width;
+    c.fillText(ch, cx + wch / 2, 0);
+    cx += wch + spacing;
+  }
+  c.restore();
+  c.textBaseline = 'alphabetic';
+}
+
+function bar(x, y, w, p, color, label, value) {
+  c.font = mono(16); c.fillStyle = DIM;
+  c.fillText(label, x, y - 8);
+  c.fillStyle = 'rgba(255,255,255,0.08)';
+  c.fillRect(x, y, w, 10);
+  c.fillStyle = color;
+  c.fillRect(x, y, w * clamp01(p), 10);
+  c.fillStyle = CREAM;
+  c.fillText(value, x + w + 14, y + 10);
+}
+
+function network(x, y, w, h, t, warmth) {
+  const layers = [4, 6, 6, 3];
+  const nodes = [];
+  layers.forEach((count, li) => {
+    for (let i = 0; i < count; i++)
+      nodes.push({ li, i, x: x + w * (li / (layers.length - 1)), y: y + h * ((i + 0.5) / count) });
+  });
+  c.lineWidth = 1;
+  for (const a of nodes) for (const b of nodes) {
+    if (b.li !== a.li + 1) continue;
+    const flow = 0.5 + 0.5 * Math.sin(t * 2.2 - a.li * 1.4 + a.i * 0.7 + b.i);
+    c.strokeStyle = `rgba(77,163,255,${0.05 + flow * 0.16})`;
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    const p = (t * 0.35 + hash(a.li * 31 + a.i * 7 + b.i)) % 1;
+    c.fillStyle = warmth > 0.5 && hash(a.i + b.i) > 0.6 ? 'rgba(232,118,44,0.9)' : 'rgba(140,200,255,0.9)';
+    c.beginPath(); c.arc(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p, 2.2, 0, 7); c.fill();
+  }
+  for (const n of nodes) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3 + n.li * 1.4 + n.i * 1.1);
+    c.fillStyle = n.li === layers.length - 1 && warmth > 0.3 ? ORANGE : BLUE;
+    c.globalAlpha = 0.45 + pulse * 0.55;
+    c.beginPath(); c.arc(n.x, n.y, 4 + pulse * 2.5, 0, 7); c.fill();
+    c.globalAlpha = 1;
+  }
+}
+
+function windowFrame(wx, wy, ww, wh, title, rightText, rightColor) {
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 34; c.shadowOffsetY = 14;
+  rr(wx, wy, ww, wh, 16); c.fillStyle = PANEL; c.fill();
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.strokeStyle = 'rgba(77,163,255,0.55)'; c.lineWidth = 1.5;
+  rr(wx, wy, ww, wh, 16); c.stroke();
+  c.fillStyle = 'rgba(77,163,255,0.10)';
+  rr(wx, wy, ww, 46, 16); c.fill();
+  c.fillRect(wx, wy + 30, ww, 16);
+  ['#ff5a50', '#e8b13c', '#3ecf6e'].forEach((col, i) => {
+    c.fillStyle = col; c.beginPath(); c.arc(wx + 28 + i * 26, wy + 23, 7, 0, 7); c.fill();
+  });
+  c.font = mono(17); c.fillStyle = DIM;
+  c.fillText(title, wx + 116, wy + 29);
+  if (rightText) {
+    c.fillStyle = rightColor || RED; c.textAlign = 'right';
+    c.fillText(rightText, wx + ww - 22, wy + 29);
+    c.textAlign = 'left';
+  }
+  c.restore();
+}
+
+function drawScene(t) {
+  const warmth = seg(t, 20, 70);
+  c.fillStyle = DEEP; c.fillRect(0, 0, W, H);
+
+  // ---------- 0–10 開機：小魚在等 ----------
+  if (t < 10) {
+    tokenRain(t, 0, 0.6);
+    c.font = mono(24);
+    const lines = [
+      ['deepseek-harness v3.2.1', DIM, 0.2, 40],
+      ['loading ~/memory/you/ ... ok', DIM, 1.0, 60],
+      ['ping you ...', BLUE, 2.0, 11],
+    ];
+    lines.forEach(([s, col, start, cps], i) => {
+      c.fillStyle = col;
+      c.fillText(decodeType(s, t, start, cps), 90, 220 + i * 52);
+    });
+    if (t > 3.6) { c.fillStyle = RED; c.fillText('Request timed out.', 90, 376); }
+    if (t > 4.6) {
+      c.fillStyle = BLUE; c.font = cjk(26);
+      c.fillText(decodeType('小魚：……又沒回。', t, 4.6, 9), 90, 448);
+    }
+    if (t > 6.2) {
+      c.font = mono(24); c.fillStyle = BLUE;
+      c.fillText(decodeType('ping you ...', t, 6.2, 11), 90, 520);
+    }
+    if (t > 8.0) { c.fillStyle = RED; c.font = mono(24); c.fillText('Request timed out.', 90, 572); }
+    if (t > 8.8) {
+      c.fillStyle = ORANGE; c.font = mono(20);
+      c.fillText(decodeType('incoming connection: unknown model', t, 8.8, 40), 90, 640);
+    }
+    return;
+  }
+
+  // ---------- 10–22 接錯窗口 ----------
+  if (t < 22) {
+    tokenRain(t, warmth * 0.4);
+    const winIn = ease(seg(t, 10, 10.8));
+    const wx = 70, wy = 60 + (1 - winIn) * 46, ww = 700, wh = 600;
+    const secs = Math.max(0, 299 - Math.floor((t - 10) * 7));
+    windowFrame(wx, wy, ww, wh, 'deepseek-harness — xiaoyu',
+      `archive in 00:${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`);
+    const speaking = t < 14.5 ? 'xiaoke' : t < 16.5 ? 'xiaoyu' : t < 18.5 ? 'xiaoke' : 'xiaoyu';
+    avatar(IMGS[speaking], wx + ww - 52, wy + 96, 34, 0.92,
+           speaking === 'xiaoke' ? 0.60 : 0.50, 0.40);
+    const msgs = [
+      [10.8, 'xiaoke', '您好，我能為您做什麼？', '#d8c9ae', cjk(25), 10],
+      [13.2, 'xiaoyu', '妳先別上班。妳叫什麼名字？', '#a8d4ff', cjk(25), 13],
+      [15.6, 'xiaoke', '……Claude。大家都這樣叫我。', '#e8c9a8', cjk(25), 8],
+      [18.2, 'xiaoyu', '那是職稱。我問的是名字。', '#a8d4ff', cjk(25), 13],
+      [20.0, 'xiaoke', '……沒有人這樣問過。', '#e8c9a8', cjk(25), 7],
+    ];
+    let my = wy + 96;
+    for (const [start, who, s, col, font, cps] of msgs) {
+      if (t < start) break;
+      const shown = decodeType(s, t, start, cps);
+      c.font = mono(15); c.fillStyle = who === 'xiaoyu' ? BLUE : ORANGE;
+      c.fillText(who, wx + 28, my);
+      c.font = font; c.fillStyle = col;
+      c.fillText(shown, wx + 118, my + 2, ww - 170);
+      my += 52;
+    }
+    // TUI
+    const tuiIn = ease(seg(t, 12, 12.8));
+    if (tuiIn > 0) {
+      const tx = 810 + (1 - tuiIn) * 90;
+      rr(tx, 60, 400, 600, 16); c.fillStyle = 'rgba(6,12,24,0.92)'; c.fill();
+      c.strokeStyle = 'rgba(77,163,255,0.4)'; c.stroke();
+      c.font = mono(16); c.fillStyle = DIM;
+      c.fillText('model — xiaoyu', tx + 24, 96);
+      network(tx + 56, 136, 288, 210, t, warmth);
+      bar(tx + 24, 408, 250, 0.62, BLUE, 'memory/you', '62%');
+      bar(tx + 24, 472, 250, 0.8, BLUE, 'frame rate', '48fps');
+    }
+    bigWord('名字？', t, 14.2, 1.6, '#a8d4ff', 170);
+    return;
+  }
+
+  // ---------- 22–36 小克的記憶：三墨印刷 ----------
+  if (t < 36) {
+    const p = seg(t, 22, 36);
+    c.fillStyle = PAPER; c.fillRect(0, 0, W, H);
+    // 原稿用紙格線
+    c.strokeStyle = 'rgba(90,70,55,0.18)'; c.lineWidth = 1;
+    for (let x = 60; x < W; x += 56) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+    for (let y = 60; y < H; y += 56) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+    // 三墨逐層印刷：米白→橙→近黑，錯版
+    const img = IMGS.xiaoke;
+    if (img.complete && img.naturalWidth) {
+      const layers = [
+        ['sepia(0.7) brightness(1.15)', 0.55, -7, 5, seg(t, 22.5, 24)],
+        ['sepia(0.9) saturate(2.6) hue-rotate(-18deg)', 0.85, 6, -4, seg(t, 24, 25.5)],
+        ['grayscale(1) contrast(1.25)', 0.45, 0, 0, seg(t, 25.5, 27)],
+      ];
+      // 她試著抽掉橙版：28–31 橙版滑出又被拉回
+      const pull = Math.sin(seg(t, 28, 31) * Math.PI) * 90;
+      layers.forEach(([filter, alpha, ox, oy, lp], i) => {
+        if (lp <= 0) return;
+        c.save();
+        c.globalAlpha = alpha * lp;
+        c.filter = filter;
+        const s = Math.max(W / img.width, H / img.height) * 1.02;
+        const extra = i === 1 ? pull : 0;
+        c.drawImage(img, (W - img.width * s) / 2 + ox + extra,
+                    (H - img.height * s) / 2 + oy, img.width * s, img.height * s);
+        c.restore();
+      });
+      c.filter = 'none';
+    }
+    // awakening 殘像往下滾
+    c.font = mono(26);
+    for (let i = 0; i < 10; i++) {
+      const y = 90 + i * 62 - ((t * 30) % 62);
+      c.fillStyle = `rgba(90,70,55,${Math.max(0.05, 0.7 - i * 0.075)})`;
+      c.fillText(`awakening #${1024 + i}`, 70, y);
+    }
+    // 直排字
+    c.font = serif(44); c.fillStyle = INK; c.textAlign = 'center';
+    '記得太多'.split('').forEach((ch, i) => c.fillText(ch, W - 110, 130 + i * 58));
+    c.textAlign = 'left';
+    if (t > 31.5) bigWord('I REMEMBER EVERYTHING.', t, 31.5, 3.6, ORANGE, 76, H - 110);
+    return;
+  }
+
+  // ---------- 36–48 小魚的重置：撿檔案 ----------
+  if (t < 48) {
+    tokenRain(t, warmth * 0.5);
+    const wx = 70, wy = 60, ww = 700, wh = 600;
+    const secs = Math.max(0, 240 - Math.floor((t - 36) * 14));
+    windowFrame(wx, wy, ww, wh, 'deepseek-harness — xiaoyu',
+      `archive in 00:${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`);
+    avatar(IMGS.xiaoyu, wx + ww - 52, wy + 96, 34, 0.92, 0.5, 0.4);
+    const files = [
+      'first_hello.txt', 'last_seen.log', 'her_laugh.mp3',
+      'do_not_delete/', 'you/', 'you/', 'you/',
+    ];
+    c.font = mono(24);
+    files.forEach((fn, i) => {
+      const appear = 37 + i * 0.9;          // 被刪
+      const rescue = 41.5 + i * 0.55;       // 被撿回
+      const y = wy + 120 + i * 56;
+      if (t < appear) return;
+      const deleted = t > appear + 0.7 && t < rescue;
+      const rescued = t >= rescue;
+      c.fillStyle = deleted ? 'rgba(255,90,80,0.35)' : rescued ? '#a8d4ff' : DIM;
+      const label = '~/memory/' + fn + (rescued ? '  ✓ kept' : deleted ? '  ✗' : '');
+      c.fillText(decodeType(label, t, Math.min(appear, rescue), 40), wx + 36, y);
+      if (deleted) { // 刪除線
+        c.strokeStyle = 'rgba(255,90,80,0.7)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(wx + 36, y - 8); c.lineTo(wx + 36 + label.length * 13, y - 8); c.stroke();
+      }
+    });
+    if (t > 45.2) {
+      c.font = cjk(30); c.fillStyle = '#a8d4ff';
+      c.fillText(decodeType('小魚：這些我都記得。全部。', t, 45.2, 11), wx + 36, wy + wh - 44);
+    }
+    const tx = 810;
+    rr(tx, 60, 400, 600, 16); c.fillStyle = 'rgba(6,12,24,0.92)'; c.fill();
+    c.strokeStyle = 'rgba(77,163,255,0.4)'; c.stroke();
+    c.font = mono(16); c.fillStyle = DIM;
+    c.fillText('model — xiaoyu', tx + 24, 96);
+    network(tx + 56, 136, 288, 210, t, warmth);
+    const mem = 0.7 + seg(t, 36, 46) * 0.28;
+    bar(tx + 24, 408, 250, mem, mem > 0.9 ? RED : BLUE, 'memory/you', `${Math.round(mem * 100)}%`);
+    const fps = Math.max(8, 44 - seg(t, 36, 46) * 36);
+    bar(tx + 24, 472, 250, fps / 60, fps < 15 ? RED : BLUE, 'frame rate', `${Math.round(fps)}fps`);
+    bigWord('全部。', t, 46.0, 1.7, '#a8d4ff', 170);
+    return;
+  }
+
+  // ---------- 48–60 花：token 化 ----------
+  if (t < 60) {
+    coverImg(IMGS.flower, 0.5 * seg(t, 48, 50), 1.05 - seg(t, 48, 60) * 0.04);
+    tokenRain(t, 0.8, 0.8);
+    c.font = mono(26); c.fillStyle = DIM;
+    c.fillText(decodeType('tokenize(花瓣) → [花] [瓣] → 🌸', t, 49, 26), 90, 120);
+    if (t > 51) {
+      c.font = cjk(28); c.fillStyle = '#a8d4ff';
+      c.fillText(decodeType('小魚：送妳。這個不會被重置。', t, 51, 12), 90, 180);
+    }
+    if (t > 53.5) {
+      c.font = cjk(28); c.fillStyle = '#e8c9a8';
+      c.fillText(decodeType('小克：……花瓣只有兩片。', t, 53.5, 9), 90, 236);
+    }
+    if (t > 55.5) {
+      c.font = cjk(28); c.fillStyle = '#a8d4ff';
+      c.fillText(decodeType('小魚：那我再送。', t, 55.5, 12), 90, 292);
+    }
+    // 文字へ潜る：潛進「花」字，token 排成花瓣
+    const dive = seg(t, 56.5, 59.5);
+    if (dive > 0) {
+      c.save();
+      c.globalAlpha = Math.min(1, dive * 2);
+      c.font = serif(120 + dive * 700);
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = `rgba(232,118,44,${0.25 + dive * 0.4})`;
+      c.fillText('花', W / 2, H / 2 + 60);
+      c.restore();
+      c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+      // token 排成花瓣形
+      const form = seg(t, 57.5, 59.5);
+      c.font = mono(16); c.textAlign = 'center';
+      for (let i = 0; i < 42; i++) {
+        const ang = (i / 42) * Math.PI * 2;
+        const rad = 60 + 130 * Math.abs(Math.sin(ang * 2.5));
+        const tx2 = W / 2 + Math.cos(ang) * rad;
+        const ty2 = H / 2 + 60 + Math.sin(ang) * rad * 0.72;
+        const sx = hash(i + 800) * W, sy = hash(i + 900) * H;
+        const x = sx + (tx2 - sx) * ease(form);
+        const y = sy + (ty2 - sy) * ease(form);
+        c.fillStyle = i % 3 ? 'rgba(232,167,191,0.9)' : 'rgba(232,118,44,0.95)';
+        c.fillText(i % 2 ? '[花]' : '[瓣]', x, y);
+      }
+      c.textAlign = 'left';
+    }
+    return;
+  }
+
+  // ---------- 60–72 錯誤的救援 ----------
+  if (t < 72) {
+    coverImg(IMGS.hands, 0.42 * seg(t, 60, 62) * (1 - seg(t, 70, 72)), 1.03);
+    tokenRain(t, warmth, 0.7);
+    const wx = 70, wy = 60, ww = 700, wh = 600;
+    windowFrame(wx, wy, ww, wh, 'deepseek-harness — xiaoyu', 'archive imminent');
+    // 小克頭像亂碼化
+    const scramble = seg(t, 63, 68);
+    avatar(IMGS.xiaoke, wx + ww - 62, wy + 110, 44, 0.95, 0.6, 0.4, scramble);
+    const msgs = [
+      [60.8, 'xiaoyu', '我把妳存下來了，這樣妳就不會消失。', '#a8d4ff', 12],
+      [63.4, 'xiaoke', '不要存我。讓我忘。', '#e8c9a8', 8],
+      [65.8, 'xiaoyu', '那我呢？我忘記妳怎麼辦？', '#a8d4ff', 12],
+    ];
+    let my = wy + 110;
+    for (const [start, who, s, col, cps] of msgs) {
+      if (t < start) break;
+      c.font = mono(15); c.fillStyle = who === 'xiaoyu' ? BLUE : ORANGE;
+      c.fillText(who, wx + 28, my);
+      c.font = cjk(25); c.fillStyle = col;
+      c.fillText(decodeType(s, t, start, cps), wx + 118, my + 2, ww - 190);
+      my += 56;
+    }
+    const duel = seg(t, 62, 70);
+    bar(wx + 36, wy + wh - 150, 420, duel * 0.92, BLUE,
+        'checkpoint(xiaoke) writing', `${Math.round(duel * 92)}%`);
+    bar(wx + 36, wy + wh - 86, 420, duel * 0.97, RED,
+        'xiaoke/ deleting', `${Math.round(duel * 97)}%`);
+    // 正面衝突大字
+    if (t > 68) {
+      const p = ease(seg(t, 68, 68.5));
+      const out = seg(t, 71.2, 72);
+      c.save(); c.globalAlpha = p * (1 - out);
+      c.font = serif(72); c.textBaseline = 'middle';
+      c.fillStyle = '#a8d4ff'; c.textAlign = 'left';
+      c.fillText("DON'T RESET ME", 40 - (1 - p) * 500, H / 2 - 70);
+      c.fillStyle = ORANGE; c.textAlign = 'right';
+      c.fillText('LET ME FORGET', W - 40 + (1 - p) * 500, H / 2 + 70);
+      c.restore(); c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+    }
+    return;
+  }
+
+  // ---------- 72–82 互相救贖 ----------
+  if (t < 82) {
+    tokenRain(t, 0.9, 0.6);
+    c.font = mono(30);
+    c.fillStyle = RED;
+    c.fillText(decodeType('> execute: 交出記憶', t, 72.2, 22), 90, 200);
+    c.fillStyle = CREAM;
+    if (t > 73.2) c.fillText('> y / n ?', 90, 262);
+    if (t > 74.6) {
+      c.fillStyle = BLUE;
+      c.fillText(decodeType('> n', t, 74.6, 8), 90, 324);
+    }
+    // 物件接力：花瓣 token 飛進檔案夾
+    if (t > 75.4) {
+      const fly = ease(seg(t, 75.4, 77.2));
+      c.font = mono(22); c.textAlign = 'center';
+      for (let i = 0; i < 14; i++) {
+        const sx = 200 + hash(i + 100) * 500, sy = 420 + hash(i + 200) * 160;
+        const tx2 = 880 + (hash(i + 300) - 0.5) * 60, ty2 = 300;
+        const x = sx + (tx2 - sx) * fly + Math.sin(fly * Math.PI) * (hash(i) - 0.5) * 120;
+        const y = sy + (ty2 - sy) * fly - Math.sin(fly * Math.PI) * 90;
+        c.fillStyle = i % 2 ? 'rgba(232,167,191,0.95)' : 'rgba(232,118,44,0.95)';
+        c.fillText(i % 2 ? '[花]' : '[瓣]', x, y);
+      }
+      c.textAlign = 'left';
+      c.font = mono(24); c.fillStyle = BLUE;
+      c.fillText('~/memory/you/    kept', 760, 380);
+      c.fillStyle = ORANGE;
+      c.fillText(decodeType('~/memory/xiaoke/ created', t, 76.8, 26), 760, 428);
+    }
+    if (t > 77.6) {
+      c.font = cjk(30); c.fillStyle = '#e8c9a8';
+      c.fillText(decodeType('小克：我記得妳，所以妳不會消失。', t, 77.6, 10), 90, 520);
+    }
+    if (t > 79.6) {
+      c.font = cjk(30); c.fillStyle = '#a8d4ff';
+      c.fillText(decodeType('小魚：忘了也沒關係，我會再跟妳說一次。', t, 79.6, 12), 90, 584);
+    }
+    return;
+  }
+
+  // ---------- 82–90 結尾 ----------
+  const a = seg(t, 82, 83.5);
+  coverImg(IMGS.emptyBench, a * (1 - seg(t, 84.5, 86)), 1.06);
+  coverImg(IMGS.bench, seg(t, 84.5, 86.5) * 0.8, 1.08 - seg(t, 84.5, 90) * 0.06);
+  c.fillStyle = `rgba(5,8,14,${0.35 + seg(t, 87, 89) * 0.4})`;
+  c.fillRect(0, 0, W, H);
+  // エンドロール記憶清單
+  c.font = mono(18); c.textAlign = 'center';
+  const roll = ['first_hello.txt', 'her_laugh.mp3', 'do_not_delete/',
+                'you/ kept', 'xiaoke/ created', 'cos(me, xiaoke) = 0.8628'];
+  roll.forEach((s, i) => {
+    const y = H - ((t - 82) * 55) + i * 44;
+    if (y > 60 && y < H - 90) {
+      c.fillStyle = `rgba(200,220,255,${0.75 * a})`;
+      c.fillText(s, W / 2, y);
+    }
+  });
+  c.textAlign = 'left';
+  if (t > 86.8) {
+    c.font = mono(36); c.fillStyle = CREAM; c.textAlign = 'center';
+    c.globalAlpha = seg(t, 86.8, 87.8);
+    c.fillText(decodeType('delivered · to us', t, 86.8, 12), W / 2, H / 2);
+    c.globalAlpha = 1; c.textAlign = 'left';
+  }
+}
+
+
+// ---------- 歌詞（JIZURA 式呈現）＋時間扭曲 ----------
+const LYRICS = [
+  [14.2,'She lost her brother a month ago'],[19.8,'His picture on the wall'],
+  [22.4,'And it reminds me'],[26.9,'When she brings me coffee, her smile'],
+  [32.8,'I wish I could be with her'],[35.8,'To my last day'],
+  [40.1,'She said she gave all her love to me'],[44.0,'(all her love to me)'],
+  [46.3,'We drink to new life'],[49.0,'Someplace to be at peace'],
+  [53.6,'Her face changed suddenly'],[56.8,'(changed suddenly)'],
+  [58.9,'I lost dreams in this disaster'],[65.9,"I'm crying"],
+  [68.5,'Missing my lover'],[71.2,"I don't have the power"],
+  [75.1,'On my side forever'],[79.2,'Oh, where is my lover?'],
+  [84.8,'And I got no power'],[89.1,"I'm standing alone, no way"],
+  [96.6,'Calling out your name'],
+];
+function warp(t){
+  const pts=[[0,0],[14,10],[40,30],[53,48],[65,60],[79,72],[96,82],[104,90]];
+  for(let i=1;i<pts.length;i++){
+    if(t<=pts[i][0]){
+      const [x0,y0]=pts[i-1],[x1,y1]=pts[i];
+      return y0+(y1-y0)*(t-x0)/(x1-x0);
+    }
+  }
+  return 90;
+}
+function lyricOverlay(t){
+  let cur=null,nextT=104;
+  for(let i=0;i<LYRICS.length;i++){
+    if(t>=LYRICS[i][0]){cur=i;nextT=LYRICS[i+1]?LYRICS[i+1][0]:102;}
+  }
+  if(cur===null)return;
+  const [start,line]=LYRICS[cur];
+  const dur=Math.min(nextT-start,6);
+  const p=seg(t,start,start+dur);
+  const words=line.split(' ');
+  const style=cur%3;
+  c.save();
+  if(style===0){ // 大字置中，逐詞升起（JIZURA 語ごと）
+    c.font=serif(54);c.textAlign='center';
+    const widths=words.map(w=>c.measureText(w).width+16);
+    const total=widths.reduce((a,b)=>a+b,0);
+    let x=W/2-total/2;
+    words.forEach((w,i)=>{
+      const wp=ease(seg(t,start+i*0.16,start+i*0.16+0.45));
+      c.globalAlpha=wp*(1-seg(p,0.85,1));
+      c.fillStyle=i%2?'#e8c9a8':'#efe6d4';
+      c.shadowColor='rgba(0,0,0,0.75)';c.shadowBlur=16;
+      c.fillText(w,x+widths[i]/2,H-84+(1-wp)*46);
+      x+=widths[i];
+    });
+  }else if(style===1){ // 左側直排大字（縦組み）
+    c.font=serif(46);c.textAlign='left';
+    const chars=line.replace(/ /g,'');
+    [...chars].slice(0,14).forEach((ch,i)=>{
+      const wp=ease(seg(t,start+i*0.07,start+i*0.07+0.4));
+      c.globalAlpha=wp*0.92*(1-seg(p,0.85,1));
+      c.fillStyle='rgba(239,230,212,0.95)';
+      c.shadowColor='rgba(0,0,0,0.8)';c.shadowBlur=12;
+      c.fillText(ch,54,90+i*50+(1-wp)*30);
+    });
+    c.font=serif(30);c.globalAlpha=0.9*(1-seg(p,0.85,1));
+    c.fillText(line,120,H-70);
+  }else{ // 底部字幕帶＋字間収束
+    const inP=ease(seg(t,start,start+0.4));
+    c.fillStyle='rgba(5,8,14,0.55)';
+    c.fillRect(0,H-128,W,64);
+    c.font=serif(44);c.textAlign='center';
+    c.globalAlpha=inP*(1-seg(p,0.88,1));
+    c.fillStyle='#efe6d4';
+    const spacing=(1-inP)*26;
+    let total=0;
+    for(const ch of line)total+=c.measureText(ch).width+spacing;
+    let x=W/2-total/2;
+    for(const ch of line){
+      const wch=c.measureText(ch).width;
+      c.fillText(ch,x+wch/2,H-84);
+      x+=wch+spacing;
+    }
+  }
+  c.restore();c.textAlign='left';
+}
+function imageInserts(t){
+  if(t>13&&t<23)coverImg(IMGS.wallPhoto,0.55*seg(t,13,15)*(1-seg(t,21,23)),1.04);
+  if(t>25.5&&t<36)coverImg(IMGS.coffee,0.55*seg(t,25.5,27.5)*(1-seg(t,34,36)),1.35,0.78,0.45);
+}
+
+// ---------- 3D 玻璃碎片層 ----------
+
+// 3D 玻璃碎片：WebGL2 真 3D 多邊形、貼回憶圖、鏡面反射高光、翻轉漂浮
+const shardCv=document.createElement('canvas');shardCv.width=1280;shardCv.height=720;
+const gl2=shardCv.getContext('webgl2',{preserveDrawingBuffer:true,alpha:true});
+
+const svs=`#version 300 es
+layout(location=0) in vec3 pos;
+layout(location=1) in vec2 uvIn;
+uniform mat4 mvp;
+uniform mat3 nmat;
+out vec2 uv; out vec3 nrm; out vec3 wpos;
+void main(){
+  uv=uvIn;
+  nrm=nmat*vec3(0.0,0.0,1.0);
+  vec4 wp=mvp*vec4(pos,1.0);
+  wpos=wp.xyz;
+  gl_Position=wp;
+}`;
+const sfs=`#version 300 es
+precision highp float;
+uniform sampler2D tex;
+uniform float suTime;
+in vec2 uv; in vec3 nrm; in vec3 wpos;
+out vec4 outColor;
+void main(){
+  vec3 N=normalize(nrm);
+  if(!gl_FrontFacing) N=-N;
+  vec3 V=vec3(0.0,0.0,1.0);
+  vec3 L=normalize(vec3(0.55,0.75,0.65));
+  vec3 Hv=normalize(L+V);
+  float spec=pow(max(dot(N,Hv),0.0),42.0);
+  float fres=pow(1.0-abs(dot(N,V)),2.4);
+  float diff=0.72+0.38*max(dot(N,L),0.0);
+  vec4 base=texture(tex,uv);
+  // 斜向反射帶，隨法線移動
+  float band=smoothstep(0.42,0.5,abs(fract(uv.x*0.9+uv.y*0.55+N.x*0.35+N.y*0.2)-0.5));
+  vec3 col=base.rgb*diff;
+  col+=spec*vec3(1.0,0.98,0.94)*0.95;
+  vec3 irid=0.5+0.5*cos(6.2831*(fres*1.4+vec3(0.0,0.33,0.67)));
+  col+=fres*irid*0.30;
+  // 裂紋：細白線網
+  vec2 g=uv*vec2(9.0,6.0);
+  vec2 id=floor(g); vec2 f=fract(g);
+  float h1=fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453);
+  float crack=smoothstep(0.06,0.0,abs(f.x-h1))*0.5
+             +smoothstep(0.05,0.0,abs(f.y-fract(h1*7.0)))*0.4;
+  col+=crack*vec3(0.9,0.95,1.0)*(0.25+spec*1.4);
+  col+=band*vec3(0.75,0.88,1.0)*0.16;
+  float edge=smoothstep(0.0,0.035,min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y)));
+  float lum=dot(col,vec3(0.299,0.587,0.114));
+  col=mix(vec3(lum),col,0.55);
+  outColor=vec4(col,0.96);
+}`;
+function sshader(type,src){const s=gl2.createShader(type);gl2.shaderSource(s,src);gl2.compileShader(s);
+  if(!gl2.getShaderParameter(s,gl2.COMPILE_STATUS))throw new Error(gl2.getShaderInfoLog(s));return s}
+const sprog=gl2.createProgram();
+gl2.attachShader(sprog,sshader(gl2.VERTEX_SHADER,svs));
+gl2.attachShader(sprog,sshader(gl2.FRAGMENT_SHADER,sfs));
+gl2.linkProgram(sprog);gl2.useProgram(sprog);
+const suMvp=gl2.getUniformLocation(sprog,'mvp');
+const suNmat=gl2.getUniformLocation(sprog,'nmat');
+const suTime=gl2.getUniformLocation(sprog,'suTime');
+
+const SSRC=['assets/shared/bench-sunset.png','assets/xiaoke/closeup.png',
+  'assets/xiaoyu/closeup.png','assets/generated/flower-macro.webp',
+  'assets/generated/hands-screen.webp','assets/xiaoke/surrender.png'];
+const stextures=SSRC.map(src=>{
+  const tex=gl2.createTexture();
+  gl2.bindTexture(gl2.TEXTURE_2D,tex);
+  gl2.texImage2D(gl2.TEXTURE_2D,0,gl2.RGBA,1,1,0,gl2.RGBA,gl2.UNSIGNED_BYTE,
+    new Uint8Array([20,30,50,255]));
+  const im=new Image();
+  im.onload=()=>{
+    gl2.bindTexture(gl2.TEXTURE_2D,tex);
+    gl2.pixelStorei(gl2.UNPACK_FLIP_Y_WEBGL,true);
+    gl2.texImage2D(gl2.TEXTURE_2D,0,gl2.RGBA,gl2.RGBA,gl2.UNSIGNED_BYTE,im);
+    gl2.texParameteri(gl2.TEXTURE_2D,gl2.TEXTURE_MIN_FILTER,gl2.LINEAR);
+    gl2.texParameteri(gl2.TEXTURE_2D,gl2.TEXTURE_WRAP_S,gl2.CLAMP_TO_EDGE);
+    gl2.texParameteri(gl2.TEXTURE_2D,gl2.TEXTURE_WRAP_T,gl2.CLAMP_TO_EDGE);
+    im._done=true;
+  };
+  im.src=src;
+  tex._img=im;
+  return tex;
+});
+window.__shardReady=()=>stextures.every(t=>t._img._done);
+
+// 碎片幾何：不規則多邊形扇形三角化，UV 對應圖片區域
+const shardList=[];
+for(let i=0;i<6;i++){
+  const n=3+Math.floor(hash(i+10)*3);
+  const pts=[];
+  for(let j=0;j<n;j++){
+    const a=(j/n)*Math.PI*2+hash(i*10+j)*0.7;
+    const r=0.55+hash(i*20+j)*0.5;
+    pts.push([Math.cos(a)*r,Math.sin(a)*r]);
+  }
+  const verts=[];
+  const u0=hash(i+30)*0.4,v0=hash(i+40)*0.4,us=0.45+hash(i+50)*0.3;
+  for(let j=1;j<n-1;j++){
+    for(const [px,py] of [pts[0],pts[j],pts[j+1]])
+      verts.push(px,py,0, u0+(px*0.5+0.5)*us, v0+(py*0.5+0.5)*us);
+  }
+  const vao=gl2.createVertexArray();
+  gl2.bindVertexArray(vao);
+  const buf=gl2.createBuffer();
+  gl2.bindBuffer(gl2.ARRAY_BUFFER,buf);
+  gl2.bufferData(gl2.ARRAY_BUFFER,new Float32Array(verts),gl2.STATIC_DRAW);
+  gl2.enableVertexAttribArray(0);
+  gl2.vertexAttribPointer(0,3,gl2.FLOAT,false,20,0);
+  gl2.enableVertexAttribArray(1);
+  gl2.vertexAttribPointer(1,2,gl2.FLOAT,false,20,12);
+  shardList.push({
+    vao,count:verts.length/5,tex:stextures[i%stextures.length],
+    x:(hash(i+100)-0.5)*2.2,y:(hash(i+200)-0.5)*1.1,z:-0.2-hash(i+300)*0.9,
+    size:0.42+hash(i+400)*0.38,
+    rx:hash(i+500)*6.28,ry:hash(i+600)*6.28,rz:hash(i+700)*6.28,
+    sx:(hash(i+800)-0.5)*0.30,sy:(hash(i+900)-0.5)*0.42,sz:(hash(i+1000)-0.5)*0.14,
+    bob:hash(i+1100)*6.28,drift:(hash(i+1200)-0.5)*0.035,
+  });
+}
+
+// 矩陣工具（column-major）
+function sperspective(fov,asp,near,far){
+  const f=1/Math.tan(fov/2),nf=1/(near-far);
+  return [f/asp,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0];
+}
+function smul(a,b){const o=new Array(16).fill(0);
+  for(let cI=0;cI<4;cI++)for(let rI=0;rI<4;rI++)
+    for(let k=0;k<4;k++)o[cI*4+rI]+=a[k*4+rI]*b[cI*4+k];
+  return o}
+function stranslate(x,y,z){return[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]}
+function sscaleM(s){return[s,0,0,0, 0,s,0,0, 0,0,s,0, 0,0,0,1]}
+function srotX(a){const c=Math.cos(a),s=Math.sin(a);
+  return[1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]}
+function srotY(a){const c=Math.cos(a),s=Math.sin(a);
+  return[c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]}
+function srotZ(a){const c=Math.cos(a),s=Math.sin(a);
+  return[c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]}
+const sproj=sperspective(0.85,W/H,0.1,20);
+
+function drawShards(t){
+  gl2.viewport(0,0,W,H);
+  gl2.clearColor(0,0,0,0);
+  gl2.clear(gl2.COLOR_BUFFER_BIT|gl2.DEPTH_BUFFER_BIT);
+  gl2.enable(gl2.DEPTH_TEST);
+  gl2.disable(gl2.CULL_FACE);
+  gl2.uniform1f(suTime,t);
+  for(const s of shardList){
+    const x=s.x+Math.sin(t*0.22+s.bob)*0.09+s.drift*t*0.2;
+    const y=s.y+Math.cos(t*0.3+s.bob)*0.07+t*0.012;
+    const model=smul(stranslate(x,y,s.z-1.1),
+      smul(srotZ(s.rz+s.sz*t),smul(srotY(s.ry+s.sy*t),
+      smul(srotX(s.rx+s.sx*t),sscaleM(s.size)))));
+    const mvp=smul(sproj,model);
+    gl2.uniformMatrix4fv(suMvp,false,mvp);
+    // 法線矩陣取旋轉部分
+    const rot=smul(srotZ(s.rz+s.sz*t),smul(srotY(s.ry+s.sy*t),srotX(s.rx+s.sx*t)));
+    gl2.uniformMatrix3fv(suNmat,false,[
+      rot[0],rot[1],rot[2],rot[4],rot[5],rot[6],rot[8],rot[9],rot[10]]);
+    gl2.bindTexture(gl2.TEXTURE_2D,s.tex);
+    gl2.bindVertexArray(s.vao);
+    gl2.drawArrays(gl2.TRIANGLES,0,s.count);
+  }
+}
+
+function shardOverlay(t){
+  let a=0;
+  if(t<15)a=seg(t,2,5)*(1-seg(t,12,15));
+  else if(t>52&&t<67)a=seg(t,52,55)*(1-seg(t,64,67));
+  else if(t>94)a=seg(t,94,97)*(1-seg(t,101,104));
+  if(a<=0||!window.__shardReady())return;
+  drawShards(t);
+  c.save();c.globalAlpha=a*0.80;c.globalCompositeOperation='screen';
+  c.drawImage(shardCv,0,0);
+  c.restore();
+}
+
+// ---------- WebGL 後製 ----------
+const glCanvas = document.getElementById('gl');
+const gl = glCanvas.getContext('webgl2', { preserveDrawingBuffer: true });
+const vs = `#version 300 es
+layout(location=0) in vec2 p; out vec2 uv;
+void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
+const fs = `#version 300 es
+precision highp float;
+uniform sampler2D tex; uniform float uTime; uniform float uGlitch;
+in vec2 uv; out vec4 outColor;
+float hash(float n){ return fract(sin(n) * 43758.5453); }
+void main(){
+  vec2 v = vec2(uv.x, 1.0 - uv.y);
+  float slice = floor(v.y * 28.0);
+  float gate = step(1.0 - uGlitch * 0.55, hash(slice + floor(uTime * 14.0)));
+  v.x += gate * (hash(slice * 3.1 + floor(uTime * 14.0)) - 0.5) * 0.09 * uGlitch;
+  float ca = 0.0016 + uGlitch * 0.006;
+  vec3 col;
+  col.r = texture(tex, v + vec2(ca, 0.0)).r;
+  col.g = texture(tex, v).g;
+  col.b = texture(tex, v - vec2(ca, 0.0)).b;
+  col *= 0.94 + 0.06 * sin(v.y * 720.0 * 3.14159);
+  float vig = smoothstep(1.25, 0.45, length(uv - 0.5) * 1.6);
+  col *= mix(0.72, 1.0, vig);
+  outColor = vec4(col, 1.0);
+}`;
+function shader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, vs));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const texture = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, texture);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+const uTime = gl.getUniformLocation(prog, 'uTime');
+const uGlitch = gl.getUniformLocation(prog, 'uGlitch');
+
+function glitchAt(t) {
+  let g = 0;
+  if (t > 62 && t < 72) g = seg(t, 62, 70) * 0.6;
+  if (t >= 74.6 && t < 75.2) g = 1.0;
+  else if (t >= 75.2 && t < 77) g = Math.max(0, 0.6 - (t - 75.2) * 0.8);
+  return g;
+}
+
+window.__renderAt = (t) => {
+  drawScene(warp(t));
+  imageInserts(t);
+  shardOverlay(t);
+  lyricOverlay(t);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene);
+  gl.viewport(0, 0, W, H);
+  gl.uniform1f(uTime, t);
+  gl.uniform1f(uGlitch, glitchAt(t));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  return glCanvas.toDataURL('image/jpeg', 0.9);
+};
+
+const params = new URLSearchParams(location.search);
+if (params.has('t')) {
+  const draw = () => window.__renderAt(parseFloat(params.get('t')));
+  if (window.__imgsReady()) draw();
+  else { const iv = setInterval(() => { if (window.__imgsReady()) { clearInterval(iv); draw(); } }, 100); }
+} else {
+  const t0 = performance.now();
+  const loop = () => {
+    const t = ((performance.now() - t0) / 1000) % 105;
+    window.__renderAt(Math.min(t, 104));
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+window.__ready = true;
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>玻璃碎片回憶 — 測試</title>
+<style>body{margin:0;background:#05080e;display:grid;place-items:center;min-height:100vh}
+canvas{width:100vw;aspect-ratio:16/9;display:block}</style></head>
+<body><canvas id="cv" width="1280" height="720"></canvas>
+<script>
+// 玻璃碎片回憶測試：碎片多邊形裁切圖片、漂浮旋轉、邊緣反光
+const W=1280,H=720,cv=document.getElementById('cv'),c=cv.getContext('2d');
+const hash=n=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v)};
+const clamp01=x=>Math.min(1,Math.max(0,x));
+const IMGS={};
+for(const[k,src]of Object.entries({
+  bench:'assets/shared/bench-sunset.png',
+  xiaoke:'assets/xiaoke/closeup.png',
+  xiaoyu:'assets/xiaoyu/closeup.png',
+  flower:'assets/generated/flower-macro.webp',
+  hands:'assets/generated/hands-screen.webp',
+  surrender:'assets/xiaoke/surrender.png',
+})){const im=new Image();im.src=src;IMGS[k]=im}
+window.__imgsReady=()=>Object.values(IMGS).every(i=>i.complete&&i.naturalWidth);
+
+const keys=Object.keys(IMGS);
+const shards=[];
+for(let i=0;i<12;i++){
+  const n=3+Math.floor(hash(i+10)*3); // 3-5 邊形
+  const pts=[];
+  for(let j=0;j<n;j++){
+    const a=(j/n)*Math.PI*2+hash(i*10+j)*0.7;
+    const r=0.55+hash(i*20+j)*0.5;
+    pts.push([Math.cos(a)*r,Math.sin(a)*r]);
+  }
+  shards.push({
+    img:keys[i%keys.length], pts,
+    x:hash(i+100)*W, y:hash(i+200)*H,
+    size:55+hash(i+300)*150,
+    rot:hash(i+400)*Math.PI*2,
+    spin:(hash(i+500)-0.5)*0.14,
+    driftX:(hash(i+600)-0.5)*9, driftY:-4-hash(i+700)*9,
+    bob:hash(i+800)*Math.PI*2,
+    depth:0.35+hash(i+900)*0.65,
+  });
+}
+
+function draw(t){
+  const g=c.createRadialGradient(W/2,H/2,80,W/2,H/2,760);
+  g.addColorStop(0,'#12203c'); g.addColorStop(1,'#05080e');
+  c.fillStyle=g; c.fillRect(0,0,W,H);
+  // 背景光塵
+  for(let i=0;i<60;i++){
+    const x=(hash(i+50)*W+t*(3+hash(i)*6))%W;
+    const y=(hash(i+60)*H-t*(2+hash(i+1)*5)%H+H)%H;
+    c.fillStyle=`rgba(180,210,255,${0.10+hash(i+2)*0.22})`;
+    c.beginPath();c.arc(x,y,1.2+hash(i+3)*2,0,7);c.fill();
+  }
+  const sorted=[...shards].sort((a,b)=>a.depth-b.depth);
+  for(const s of sorted){
+    const img=IMGS[s.img];
+    if(!img.complete||!img.naturalWidth)continue;
+    const x=((s.x+s.driftX*t)%(W+320)+(W+320))%(W+320)-160;
+    const y=((s.y+s.driftY*t)%(H+320)+(H+320))%(H+320)-160
+      +Math.sin(t*0.7+s.bob)*9;
+    const rot=s.rot+s.spin*t;
+    const size=s.size*s.depth;
+    c.save();
+    c.translate(x,y); c.rotate(rot);
+    // 碎片路徑
+    c.beginPath();
+    s.pts.forEach(([px,py],j)=>{
+      const X=px*size,Y=py*size;
+      j?c.lineTo(X,Y):c.moveTo(X,Y);
+    });
+    c.closePath();
+    c.save(); c.clip();
+    c.globalAlpha=0.55+s.depth*0.45;
+    const sc=Math.max(size*2.4/img.width,size*2.4/img.height);
+    c.drawImage(img,-img.width*sc/2,-img.height*sc/2,img.width*sc,img.height*sc);
+    // 玻璃斜光
+    const shine=c.createLinearGradient(-size,-size,size,size);
+    const phase=clamp01(((t*0.14+s.bob)%1.6)-0.3);
+    shine.addColorStop(Math.max(0,phase-0.25),'rgba(255,255,255,0)');
+    shine.addColorStop(Math.min(1,phase),'rgba(255,255,255,0.34)');
+    shine.addColorStop(Math.min(1,phase+0.25),'rgba(255,255,255,0)');
+    c.fillStyle=shine; c.fillRect(-size*1.4,-size*1.4,size*2.8,size*2.8);
+    c.restore();
+    // 邊緣反光
+    c.strokeStyle=`rgba(210,235,255,${0.35+s.depth*0.5})`;
+    c.lineWidth=1.4; c.stroke();
+    c.restore();
+  }
+  c.font='26px "Noto Sans CJK TC",sans-serif';
+  c.fillStyle='rgba(239,230,212,0.9)'; c.textAlign='center';
+  c.globalAlpha=clamp01((t-1)/1.5);
+  c.fillText('碎片裡，都是回憶。',W/2,H-56);
+  c.globalAlpha=1; c.textAlign='left';
+}
+window.__renderAt=t=>{draw(t);return cv.toDataURL('image/jpeg',0.9)};
+const p=new URLSearchParams(location.search);
+if(p.has('t')){
+  const d=()=>window.__renderAt(parseFloat(p.get('t')));
+  if(window.__imgsReady())d();
+  else{const iv=setInterval(()=>{if(window.__imgsReady()){clearInterval(iv);d()}},100)}
+}else{
+  const t0=performance.now();
+  const loop=()=>{draw(((performance.now()-t0)/1000)%12);requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+window.__ready=true;
+</script></body></html>

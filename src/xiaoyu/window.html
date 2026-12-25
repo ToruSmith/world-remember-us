@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- 小魚正式版聊天窗口模板：Playwright 逐幀截圖用。
+     每一幀以 ?t=秒數 載入，頁面依時間渲染當下狀態，截圖後交合成層。
+     窗口不是貼圖，是她的身體：推拉、變暗、拆解、修復都由時間軸驅動。 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>xiaoyu window</title>
+<style>
+  :root { --blue:#4da3ff; --deep:#0b1526; --panel:#12233d; --ui:#9fb6d8; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--deep); font-family: ui-monospace, Menlo, monospace; }
+  .window {
+    position: absolute; inset: 4%;
+    background: var(--panel); border: 2px solid var(--blue); border-radius: 14px;
+    color: var(--ui); padding: 28px;
+  }
+  .title { color: var(--blue); font-weight: 600; margin-bottom: 24px; }
+  .fish { color: var(--blue); }
+  .line { margin: 14px 0; font-size: 28px; }
+  .cursor::after { content: "▌"; color: var(--blue); }
+</style>
+</head>
+<body>
+  <div class="window">
+    <div class="title">● ● ●&nbsp; deepseek-harness — xiaoyu</div>
+    <div id="lines"></div>
+  </div>
+<script>
+  // 與 window.mjs 的 LINES 保持同步；正式製作時改由 storyboard.json 產生。
+  const LINES = [
+    ["sys", "~/memory/you/  archive pending"],
+    ["fish", "我一直在。"],
+    ["sys", "ping you … Request timed out"],
+  ];
+  const t = Number(new URLSearchParams(location.search).get("t") ?? 0);
+  const shown = LINES.slice(0, Math.min(LINES.length, 1 + Math.floor(t / 4)));
+  document.getElementById("lines").innerHTML = shown
+    .map(([who, text], i) =>
+      `<div class="line ${who}${i === shown.length - 1 ? " cursor" : ""}">${who === "fish" ? "小魚 " : "sys&nbsp;&nbsp;"}${text}</div>`)
+    .join("");
+</script>
+</body>
+</html>

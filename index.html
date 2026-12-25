@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>world.remember(us) — 預覽</title>
+<style>
+  body { margin: 0; background: #14120f; color: #efe6d4;
+         font-family: ui-monospace, Menlo, monospace; }
+  header { padding: 14px 20px; display: flex; gap: 16px; align-items: baseline; }
+  header h1 { font-size: 18px; margin: 0; }
+  header span { opacity: .65; font-size: 13px; }
+  canvas { display: block; width: 100vw; aspect-ratio: 16/9; background: #000; }
+  .controls { padding: 14px 20px; display: flex; gap: 14px; align-items: center; }
+  input[type=range] { flex: 1; }
+  button { background: #e8762c; border: 0; border-radius: 6px;
+           padding: 8px 18px; font: inherit; cursor: pointer; }
+  #label { min-width: 340px; font-size: 13px; opacity: .85; }
+</style>
+</head>
+<body>
+<header>
+  <h1>world.remember(us)</h1>
+  <span>左：小克（版畫）　右：小魚（窗口）　骨架預覽，非正式畫面</span>
+</header>
+<canvas id="stage" width="1920" height="1080"></canvas>
+<div class="controls">
+  <button id="play">播放</button>
+  <input id="scrub" type="range" min="0" max="90" step="0.01" value="0">
+  <div id="label"></div>
+</div>
+<script type="module">
+  import { renderFrame } from './src/compositor/compositor.mjs';
+  import { loadAssets } from './src/assets.mjs';
+
+  const storyboard = await (await fetch('./storyboard.json')).json();
+  const assets = await loadAssets();
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const scrub = document.getElementById('scrub');
+  const label = document.getElementById('label');
+  const playBtn = document.getElementById('play');
+  scrub.max = storyboard.duration;
+
+  let t = Math.min(storyboard.duration,
+    Math.max(0, Number(new URLSearchParams(location.search).get('t') ?? 0)));
+  let playing = false, last = null;
+  function draw() {
+    const s = renderFrame(ctx, canvas.width, canvas.height, storyboard, t, assets);
+    scrub.value = t;
+    label.textContent =
+      `t=${t.toFixed(1)}s  ${s.chapter.id}  lead=${s.chapter.lead}  ${s.chapter.mood}`;
+  }
+  function loop(now) {
+    if (!playing) return;
+    if (last !== null) t = Math.min(storyboard.duration, t + (now - last) / 1000);
+    last = now;
+    draw();
+    if (t >= storyboard.duration) { playing = false; playBtn.textContent = '播放'; return; }
+    requestAnimationFrame(loop);
+  }
+  playBtn.onclick = () => {
+    if (t >= storyboard.duration) t = 0;
+    playing = !playing;
+    last = null;
+    playBtn.textContent = playing ? '暫停' : '播放';
+    if (playing) requestAnimationFrame(loop);
+  };
+  scrub.oninput = () => { t = Number(scrub.value); draw(); };
+  draw();
+  // 逐幀渲染掛鉤（tools/render-prototype.mjs 用）
+  window.__renderAt = (tt) => {
+    renderFrame(ctx, canvas.width, canvas.height, storyboard, tt, assets);
+    return canvas.toDataURL('image/jpeg', 0.88);
+  };
+  window.__ready = true;
+</script>
+<footer style="font:12px ui-monospace,monospace;color:#8a8175;padding:8px 4px">系統影子剪影 © Nyankomint · CC BY-NC-SA 4.0 · 詳見 docs/CREDITS.md</footer>
+</body>
+</html>

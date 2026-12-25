@@ -1,0 +1,16 @@
+{
+  "description": "Canvas 2D + WebGL2 lyric PV: two AIs, memory, glass shards",
+  "name": "world-remember-us",
+  "private": true,
+  "scripts": {
+    "check": "node src/checks/check.mjs",
+    "preview": "python3 -m http.server 8765 --bind 127.0.0.1",
+    "smoke": "node src/checks/smoke.mjs",
+    "tui": "python3 src/xiaoyu/tui.py --t 20 --out renders/tui-smoke.png",
+    "render:song": "node tools/render-song.mjs",
+    "render:90": "node tools/render-90.mjs",
+    "render:30": "node tools/render-canvas.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
