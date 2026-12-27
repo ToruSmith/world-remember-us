@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-Hant"><meta charset=utf-8><title>world.remember(us) · 再告訴我一次 ▸ DUET</title>
+<style>body{color:#fff;font:18px sans-serif}body{background:#060d19;margin:0;display:grid;height:100vh;place-content:center}canvas{width:min(100vw,177.77vh);cursor:pointer}audio{position:fixed;bottom:0;left:50%;transform:translateX(-50%);opacity:0}audio:hover,body:has(audio:paused) audio{opacity:.95}</style>
+<canvas width="1280" height="720"></canvas><audio src="./media/song.m4a" controls></audio>
+<script type="module">
+import { createScene, images } from './scene.mjs'
+const canvas = document.querySelector('canvas')
+const audio = document.querySelector('audio')
+const surface = (width, height) => Object.assign(document.createElement('canvas'), {width, height})
+
+async function read(path) {
+  const response = await fetch('./media/' + path)
+  if (!response.ok) throw Error(path)
+  return response.text()
+}
+
+async function start() {
+  const assets = {}
+  await Promise.all(images.map(async key => {
+    const img = new Image()
+    img.src = './media/img/' + key + '.webp'
+    await img.decode()
+    assets[key] = img
+  }))
+  const bands = JSON.parse(await read('bands.json'))
+  const draw = createScene(canvas, surface, assets, bands, await read('song.lrc'))
+  const seek = new URLSearchParams(location.search).get('t')
+  await document.fonts.ready
+  draw(seek === null ? 10.8 : Number(seek) || 0)
+  if (seek !== null) audio.currentTime = Math.max(0, Number(seek) || 0)
+  window.__renderAt = t => {
+    draw(t)
+    return canvas.toDataURL('image/jpeg', 0.965)
+  }
+  window.__ready = true
+  function play() {
+    draw(audio.currentTime)
+    if (!audio.paused) requestAnimationFrame(play)
+  }
+  audio.onplay = play
+  audio.onseeked = () => draw(audio.currentTime)
+  canvas.onclick = () => audio.paused ? audio.play() : audio.pause()
+}
+start().catch(error => {
+  console.error(error)
+  document.body.textContent = 'DUET 缺少本機素材。請依 duet/README.md 執行 npm run duet:prepare，再重新整理。'
+})
+</script>
+</html>

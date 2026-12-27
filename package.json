@@ -9,8 +9,14 @@
     "tui": "python3 src/xiaoyu/tui.py --t 20 --out renders/tui-smoke.png",
     "render:song": "node tools/render-song.mjs",
     "render:90": "node tools/render-90.mjs",
-    "render:30": "node tools/render-canvas.mjs"
+    "render:30": "node tools/render-canvas.mjs",
+    "duet:prepare": "python3 duet/prepare.py",
+    "duet:check": "node duet/render.mjs --check",
+    "render:duet": "bash duet/render.sh"
   },
   "type": "module",
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100"
+  }
 }

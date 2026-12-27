@@ -20,3 +20,10 @@ assets/system/*
 *.mp3
 *.lrc
 *.mp4
+
+# DUET 私人工作包、音訊分析、離線播放器
+/duet/media/
+/duet/img/
+/duet/player.html
+/duet/song.m4a
+/World-Remember-Us-Duet-Project.zip
